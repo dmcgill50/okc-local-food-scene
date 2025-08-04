@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Food Scene - OKC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .modal {
+            transition: opacity 0.25s ease;
+        }
+        .modal-content {
+            transition: transform 0.25s ease;
+        }
+        .star-rating input[type="radio"] {
+            display: none;
+        }
+        .star-rating label {
+            font-size: 2rem;
+            color: #d1d5db; /* gray-400 */
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .star-rating input[type="radio"]:checked ~ label,
+        .star-rating label:hover,
+        .star-rating label:hover ~ label {
+            color: #f59e0b; /* amber-500 */
+        }
+        .spinner {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <!-- Main Container -->
+    <div class="container mx-auto max-w-5xl p-4 sm:p-6 lg:p-8">
+
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold text-gray-900">OKC's Local Food Scene</h1>
+            <p class="mt-2 text-lg text-gray-600">A community-powered guide to the best local eats.</p>
+            <p class="text-sm text-gray-500 mt-1">Exclusively for non-chain restaurants & businesses.</p>
+        </header>
+
+        <!-- Action Buttons -->
+        <div class="text-center mb-8 flex flex-col sm:flex-row justify-center items-center gap-4">
+            <button id="addRestaurantBtn" class="bg-indigo-600 text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:bg-indigo-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                + Add New Spot
+            </button>
+            <button id="suggestSpotBtn" class="bg-amber-500 text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:bg-amber-600 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-400 flex items-center gap-2">
+                <span id="suggestSpotBtnText">✨ Suggest a New Spot</span>
+                <div id="suggestSpotSpinner" class="spinner h-5 w-5 rounded-full border-2 border-t-2 border-white hidden"></div>
+            </button>
+        </div>
+
+        <!-- Filters and Search -->
+        <div class="bg-white p-4 rounded-lg shadow-sm mb-8 flex flex-col sm:flex-row gap-4 items-center">
+            <div class="w-full sm:w-1/3">
+                <input type="text" id="searchInput" placeholder="Search by name..." class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+            <div class="w-full sm:w-1/3">
+                <select id="cuisineFilter" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+                    <option value="">All Cuisines</option>
+                    <!-- Cuisine options will be populated by JS -->
+                </select>
+            </div>
+            <div class="w-full sm:w-1/3">
+                <select id="sortControl" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+                    <option value="newest">Sort by Newest</option>
+                    <option value="rating_desc">Sort by Rating (High to Low)</option>
+                    <option value="rating_asc">Sort by Rating (Low to High)</option>
+                    <option value="name_asc">Sort by Name (A-Z)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Restaurant List -->
+        <main id="restaurantList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Restaurant cards will be inserted here by JS -->
+            <div id="loadingState" class="text-center md:col-span-2 lg:col-span-3 py-10">
+                <p class="text-gray-500">Loading local spots...</p>
+            </div>
+        </main>
+        
+        <div id="emptyState" class="hidden text-center md:col-span-2 lg:col-span-3 py-20 bg-white rounded-lg shadow-sm">
+             <h3 class="text-2xl font-semibold text-gray-700">No spots found!</h3>
+             <p class="text-gray-500 mt-2">Be the first to add a local gem to the list!</p>
+        </div>
+
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="formModal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 opacity-0 pointer-events-none">
+        <div class="modal-content bg-white w-full max-w-lg rounded-lg shadow-xl p-6 sm:p-8 transform -translate-y-10">
+            <h2 id="modalTitle" class="text-2xl font-bold mb-6 text-gray-900">Add a New Local Spot</h2>
+            <form id="restaurantForm">
+                <input type="hidden" id="restaurantId">
+                <div class="mb-4">
+                    <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Restaurant Name</label>
+                    <input type="text" id="name" name="name" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500" required>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label for="cuisine" class="block text-sm font-medium text-gray-700 mb-1">Cuisine Type</label>
+                        <input type="text" id="cuisine" name="cuisine" placeholder="e.g., Pizza, Tacos, Cafe" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500" required>
+                    </div>
+                    <div>
+                        <label for="neighborhood" class="block text-sm font-medium text-gray-700 mb-1">Neighborhood</label>
+                        <select id="neighborhood" name="neighborhood" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500" required>
+                            <option value="">Select a Neighborhood</option>
+                            <option value="Automobile Alley">Automobile Alley</option>
+                            <option value="Bricktown">Bricktown</option>
+                            <option value="Midtown">Midtown</option>
+                            <option value="Paseo Arts District">Paseo Arts District</option>
+                            <option value="Plaza District">Plaza District</option>
+                            <option value="Uptown 23rd">Uptown 23rd</option>
+                            <option value="Western Avenue">Western Avenue</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="mapUrl" class="block text-sm font-medium text-gray-700 mb-1">Google Maps URL</label>
+                    <input type="url" id="mapUrl" name="mapUrl" placeholder="https://maps.app.goo.gl/..." class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Your Rating</label>
+                    <div class="star-rating flex flex-row-reverse justify-end items-center">
+                        <input type="radio" id="star5" name="rating" value="5" required><label for="star5">★</label>
+                        <input type="radio" id="star4" name="rating" value="4"><label for="star4">★</label>
+                        <input type="radio" id="star3" name="rating" value="3"><label for="star3">★</label>
+                        <input type="radio" id="star2" name="rating" value="2"><label for="star2">★</label>
+                        <input type="radio" id="star1" name="rating" value="1"><label for="star1">★</label>
+                    </div>
+                </div>
+                <div class="mb-6">
+                    <label for="notes" class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                    <textarea id="notes" name="notes" rows="3" placeholder="e.g., 'Great patio!', 'Try the spicy ramen.'" class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+                </div>
+                <div class="flex justify-end gap-4">
+                    <button type="button" id="cancelBtn" class="bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cancel</button>
+                    <button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition">Save Spot</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 opacity-0 pointer-events-none">
+        <div class="modal-content bg-white w-full max-w-sm rounded-lg shadow-xl p-6 transform -translate-y-10">
+            <h2 class="text-xl font-bold mb-4">Confirm Deletion</h2>
+            <p class="text-gray-600 mb-6">Are you sure you want to remove this spot? This action cannot be undone.</p>
+            <div class="flex justify-end gap-4">
+                <button id="cancelDeleteBtn" class="bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cancel</button>
+                <button id="confirmDeleteBtn" class="bg-red-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-700 transition">Delete</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- AI Result Modal -->
+    <div id="aiModal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 opacity-0 pointer-events-none">
+        <div class="modal-content bg-white w-full max-w-lg rounded-lg shadow-xl p-6 sm:p-8 transform -translate-y-10">
+            <h2 id="aiModalTitle" class="text-2xl font-bold mb-4 text-gray-900">✨ AI Result</h2>
+            <div id="aiModalContent" class="text-gray-700 mb-6 prose"></div>
+            <textarea id="copyTextarea" class="absolute -left-full"></textarea> <!-- Hidden textarea for copying -->
+            <div class="flex justify-end gap-4">
+                <button id="copyAiBtn" class="bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Copy</button>
+                <button id="closeAiModalBtn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition">Close</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, onSnapshot, setDoc, deleteDoc, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const firebaseConfig = {
+          apiKey: "AIzaSyDRH2hOeTLv1JhdWCLJetxux0jxm-_V16A",
+          authDomain: "okc-local-eats.firebaseapp.com",
+          projectId: "okc-local-eats",
+          storageBucket: "okc-local-eats.firebasestorage.app",
+          messagingSenderId: "568242609825",
+          appId: "1:568242609825:web:74abf3c4be98b7b23f9ae0"
+        };
+        
+        // Firebase Initialization
+        let app, auth, db;
+        let restaurantToDeleteId = null;
+        let allRestaurants = []; // Cache for all restaurants
+
+        // DOM Elements
+        const addRestaurantBtn = document.getElementById('addRestaurantBtn');
+        const suggestSpotBtn = document.getElementById('suggestSpotBtn');
+        const suggestSpotBtnText = document.getElementById('suggestSpotBtnText');
+        const suggestSpotSpinner = document.getElementById('suggestSpotSpinner');
+        const formModal = document.getElementById('formModal');
+        const modalContent = formModal.querySelector('.modal-content');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const restaurantForm = document.getElementById('restaurantForm');
+        const modalTitle = document.getElementById('modalTitle');
+        const restaurantList = document.getElementById('restaurantList');
+        const deleteModal = document.getElementById('deleteModal');
+        const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+        const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+        const loadingState = document.getElementById('loadingState');
+        const emptyState = document.getElementById('emptyState');
+        const searchInput = document.getElementById('searchInput');
+        const cuisineFilter = document.getElementById('cuisineFilter');
+        const sortControl = document.getElementById('sortControl');
+        const aiModal = document.getElementById('aiModal');
+        const aiModalTitle = document.getElementById('aiModalTitle');
+        const aiModalContent = document.getElementById('aiModalContent');
+        const closeAiModalBtn = document.getElementById('closeAiModalBtn');
+        const copyAiBtn = document.getElementById('copyAiBtn');
+        const copyTextarea = document.getElementById('copyTextarea');
+
+        // --- MODAL CONTROLS ---
+        function openModal(modal, content) {
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            content.classList.remove('-translate-y-10');
+        }
+
+        function closeModal(modal, content) {
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            content.classList.add('-translate-y-10');
+        }
+
+        function openFormModal() { openModal(formModal, modalContent); }
+        function closeFormModal() { 
+            closeModal(formModal, modalContent);
+            restaurantForm.reset();
+            document.getElementById('restaurantId').value = '';
+            document.querySelectorAll('.star-rating input').forEach(r => r.checked = false);
+        }
+        
+        function openDeleteModal(id) {
+            restaurantToDeleteId = id;
+            openModal(deleteModal, deleteModal.querySelector('.modal-content'));
+        }
+        function closeDeleteModal() {
+            restaurantToDeleteId = null;
+            closeModal(deleteModal, deleteModal.querySelector('.modal-content'));
+        }
+
+        function openAiModal(title, textContent) {
+            aiModalTitle.textContent = title;
+            aiModalContent.innerHTML = textContent.replace(/\n/g, '<br>'); // Basic markdown
+            openModal(aiModal, aiModal.querySelector('.modal-content'));
+        }
+        function closeAiModal() {
+            closeModal(aiModal, aiModal.querySelector('.modal-content'));
+        }
+
+        // --- DATA RENDERING ---
+        function renderRestaurants(restaurants) {
+            restaurantList.innerHTML = ''; 
+            loadingState.classList.add('hidden');
+
+            if (restaurants.length === 0) {
+                emptyState.classList.remove('hidden');
+                suggestSpotBtn.disabled = true;
+                suggestSpotBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+            emptyState.classList.add('hidden');
+            suggestSpotBtn.disabled = false;
+            suggestSpotBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            restaurants.forEach(restaurant => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-lg shadow-md overflow-hidden transform hover:-translate-y-1 transition-transform duration-300';
+                
+                const mapButtonHtml = restaurant.mapUrl 
+                    ? `<a href="${restaurant.mapUrl}" target="_blank" rel="noopener noreferrer" class="view-map-btn text-sm bg-blue-100 text-blue-800 font-semibold py-1 px-3 rounded-md hover:bg-blue-200">View on Map</a>` 
+                    : '';
+
+                card.innerHTML = `
+                    <div class="p-6">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-900">${restaurant.name}</h3>
+                                <p class="text-sm text-indigo-600 font-semibold">${restaurant.cuisine}</p>
+                                <p class="text-sm text-gray-500">${restaurant.neighborhood}</p>
+                            </div>
+                            <div class="text-2xl font-bold text-amber-500 flex items-center">
+                                ${restaurant.rating}
+                                <span class="ml-1 text-amber-500">★</span>
+                            </div>
+                        </div>
+                        <p class="text-gray-700 mt-4">${restaurant.notes || ''}</p>
+                        <div class="mt-6 flex justify-end gap-2 flex-wrap">
+                            ${mapButtonHtml}
+                            <button data-id="${restaurant.id}" class="generate-review-btn text-sm bg-amber-100 text-amber-800 font-semibold py-1 px-3 rounded-md hover:bg-amber-200">✨ Generate Review</button>
+                            <button data-id="${restaurant.id}" class="edit-btn text-sm bg-gray-200 text-gray-800 font-semibold py-1 px-3 rounded-md hover:bg-gray-300">Edit</button>
+                            <button data-id="${restaurant.id}" class="delete-btn text-sm bg-red-100 text-red-700 font-semibold py-1 px-3 rounded-md hover:bg-red-200">Delete</button>
+                        </div>
+                    </div>
+                `;
+                restaurantList.appendChild(card);
+            });
+        }
+        
+        function updateCuisineFilter(restaurants) {
+            const cuisines = [...new Set(restaurants.map(r => r.cuisine))].sort();
+            const currentSelection = cuisineFilter.value;
+            cuisineFilter.innerHTML = '<option value="">All Cuisines</option>';
+            cuisines.forEach(c => {
+                const option = document.createElement('option');
+                option.value = c;
+                option.textContent = c;
+                cuisineFilter.appendChild(option);
+            });
+            cuisineFilter.value = currentSelection;
+        }
+
+        function applyFiltersAndSort() {
+            let filtered = [...allRestaurants];
+            const searchTerm = searchInput.value.toLowerCase();
+            if (searchTerm) {
+                filtered = filtered.filter(r => r.name.toLowerCase().includes(searchTerm));
+            }
+            const selectedCuisine = cuisineFilter.value;
+            if (selectedCuisine) {
+                filtered = filtered.filter(r => r.cuisine === selectedCuisine);
+            }
+            const sortBy = sortControl.value;
+            switch (sortBy) {
+                case 'rating_desc': filtered.sort((a, b) => b.rating - a.rating); break;
+                case 'rating_asc': filtered.sort((a, b) => a.rating - b.rating); break;
+                case 'name_asc': filtered.sort((a, b) => a.name.localeCompare(b.name)); break;
+                case 'newest':
+                default:
+                    if (allRestaurants.every(r => r.createdAt)) {
+                       filtered.sort((a, b) => b.createdAt.toDate() - a.createdAt.toDate());
+                    }
+                    break;
+            }
+            renderRestaurants(filtered);
+        }
+
+        // --- GEMINI API LOGIC ---
+        async function callGeminiApi(prompt, button) {
+            const originalTextEl = button.querySelector('span') || button;
+            const originalText = originalTextEl.textContent;
+            const spinner = button.querySelector('.spinner');
+            
+            button.disabled = true;
+            originalTextEl.textContent = 'Thinking...';
+            if (spinner) spinner.classList.remove('hidden');
+
+            const apiKey = ""; // This will be handled by the environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: prompt }] }]
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0) {
+                    return result.candidates[0].content.parts[0].text;
+                } else {
+                    return "Sorry, I couldn't come up with anything right now.";
+                }
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                return "An error occurred while contacting the AI. Please try again.";
+            } finally {
+                button.disabled = false;
+                originalTextEl.textContent = originalText;
+                if (spinner) spinner.classList.add('hidden');
+            }
+        }
+
+        async function handleSuggestionClick() {
+            if (allRestaurants.length === 0) {
+                openAiModal('Suggestion Error', 'Please add some restaurants before asking for a suggestion.');
+                return;
+            }
+
+            const restaurantListString = allRestaurants.map(r => `- ${r.name} (Cuisine: ${r.cuisine}, Rating: ${r.rating}/5)`).join('\n');
+            const prompt = `I live in Oklahoma City. Based on the following list of local restaurants that the community enjoys, please suggest a new type of cuisine or a specific kind of local restaurant that someone should try next. Keep the suggestion exciting and concise (2-3 sentences).\n\nCommunity Favorites:\n${restaurantListString}`;
+
+            const suggestion = await callGeminiApi(prompt, suggestSpotBtn);
+            openAiModal('✨ AI Suggestion', suggestion);
+        }
+
+        async function handleGenerateReviewClick(restaurantId, button) {
+            const restaurant = allRestaurants.find(r => r.id === restaurantId);
+            if (!restaurant) return;
+
+            const prompt = `Write a short, positive, and casual review for a restaurant in Oklahoma City that I can post online. Use the following details to inspire the review:\n- Name: ${restaurant.name}\n- Cuisine: ${restaurant.cuisine}\n- My Notes: "${restaurant.notes || 'No notes provided.'}"\n- My Rating: ${restaurant.rating}/5 stars.\n\nThe review should be enthusiastic and about 2-4 sentences long. Do not use hashtags.`;
+            
+            const review = await callGeminiApi(prompt, button);
+            openAiModal('✨ Generated Review', review);
+        }
+
+        // --- FIRESTORE LOGIC ---
+        const getPublicCollection = () => collection(db, "restaurants");
+        const getPublicDoc = (id) => doc(db, "restaurants", id);
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            console.log("📝 Form submitted");
+            const id = document.getElementById('restaurantId').value;
+            const ratingInput = document.querySelector('input[name="rating"]:checked');
+            if (!ratingInput) { alert("Please select a rating."); return; }
+
+            const restaurantData = {
+                name: document.getElementById('name').value,
+                cuisine: document.getElementById('cuisine').value,
+                neighborhood: document.getElementById('neighborhood').value,
+                rating: parseInt(ratingInput.value),
+                notes: document.getElementById('notes').value,
+                mapUrl: document.getElementById('mapUrl').value,
+            };
+
+            console.log("🏪 Restaurant data to save:", restaurantData);
+
+            try {
+                if (id) {
+                    console.log("📝 Updating existing restaurant with ID:", id);
+                    const docRef = getPublicDoc(id);
+                    await setDoc(docRef, restaurantData, { merge: true });
+                    console.log("✅ Restaurant updated successfully");
+                } else {
+                    console.log("🆕 Adding new restaurant");
+                    restaurantData.createdAt = serverTimestamp();
+                    const collectionRef = getPublicCollection();
+                    const docRef = await addDoc(collectionRef, restaurantData);
+                    console.log("✅ Restaurant added successfully with ID:", docRef.id);
+                }
+                closeFormModal();
+            } catch (error) {
+                console.error("❌ Error saving document:", error);
+                alert("Error saving restaurant: " + error.message);
+            }
+        }
+
+        async function handleDelete() {
+            if (!restaurantToDeleteId) return;
+            try {
+                const docRef = getPublicDoc(restaurantToDeleteId);
+                await deleteDoc(docRef);
+                closeDeleteModal();
+            } catch (error) {
+                console.error("Error deleting document: ", error);
+            }
+        }
+        
+        function handleEditClick(id) {
+            const restaurant = allRestaurants.find(r => r.id === id);
+            if (!restaurant) return;
+            
+            modalTitle.textContent = 'Edit Local Spot';
+            document.getElementById('restaurantId').value = restaurant.id;
+            document.getElementById('name').value = restaurant.name;
+            document.getElementById('cuisine').value = restaurant.cuisine;
+            document.getElementById('neighborhood').value = restaurant.neighborhood;
+            document.getElementById('notes').value = restaurant.notes;
+            document.getElementById('mapUrl').value = restaurant.mapUrl || '';
+            const ratingInput = document.querySelector(`input[name="rating"][value="${restaurant.rating}"]`);
+            if(ratingInput) ratingInput.checked = true;
+            openFormModal();
+        }
+
+        // --- EVENT LISTENERS ---
+        addRestaurantBtn.addEventListener('click', () => {
+            modalTitle.textContent = 'Add a New Local Spot';
+            openFormModal();
+        });
+        suggestSpotBtn.addEventListener('click', handleSuggestionClick);
+        cancelBtn.addEventListener('click', closeFormModal);
+        formModal.addEventListener('click', (e) => { if (e.target === formModal) closeFormModal(); });
+        deleteModal.addEventListener('click', (e) => { if (e.target === deleteModal) closeDeleteModal(); });
+        cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+        confirmDeleteBtn.addEventListener('click', handleDelete);
+        restaurantForm.addEventListener('submit', handleFormSubmit);
+
+        restaurantList.addEventListener('click', (e) => {
+            const button = e.target.closest('button, a');
+            if (!button) return;
+            
+            if (button.classList.contains('view-map-btn')) {
+                // Let the anchor tag's default behavior handle it
+                return;
+            }
+
+            e.preventDefault(); // Prevent default action for buttons
+            const id = button.dataset.id;
+            if (button.classList.contains('delete-btn')) openDeleteModal(id);
+            if (button.classList.contains('edit-btn')) handleEditClick(id);
+            if (button.classList.contains('generate-review-btn')) handleGenerateReviewClick(id, button);
+        });
+        
+        [searchInput, cuisineFilter, sortControl].forEach(el => {
+            el.addEventListener('input', applyFiltersAndSort);
+        });
+
+        aiModal.addEventListener('click', (e) => { if (e.target === aiModal) closeAiModal(); });
+        closeAiModalBtn.addEventListener('click', closeAiModal);
+        copyAiBtn.addEventListener('click', () => {
+            copyTextarea.value = aiModalContent.innerText;
+            copyTextarea.select();
+            document.execCommand('copy');
+            copyAiBtn.textContent = 'Copied!';
+            setTimeout(() => { copyAiBtn.textContent = 'Copy'; }, 2000);
+        });
+
+        // --- INITIALIZATION ---
+        async function main() {
+            try {
+                // This will throw an error if the config is not filled out.
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                console.log("✅ Firebase initialized successfully");
+            } catch (e) {
+                console.error("❌ Firebase initialization failed. Make sure you have filled out the firebaseConfig object.", e);
+                loadingState.innerHTML = `<p class="text-red-500">Error: Could not connect to the database. Please ensure your Firebase configuration is correct in the HTML file.</p>`;
+                return;
+            }
+            
+            onAuthStateChanged(auth, user => {
+                if (user) {
+                    console.log("👤 User authenticated:", user.uid);
+                    // User is authenticated, we can now listen to the public data.
+                    const q = query(getPublicCollection());
+                    console.log("👂 Setting up real-time listener for restaurants collection");
+                    onSnapshot(q, (querySnapshot) => {
+                        console.log("📊 Received data snapshot, document count:", querySnapshot.size);
+                        allRestaurants = [];
+                        querySnapshot.forEach((doc) => {
+                            console.log("📄 Processing document:", doc.id, doc.data());
+                            allRestaurants.push({ id: doc.id, ...doc.data() });
+                        });
+                        console.log("🏪 Total restaurants loaded:", allRestaurants.length);
+                        updateCuisineFilter(allRestaurants);
+                        applyFiltersAndSort();
+                    }, (error) => {
+                        console.error("❌ Error fetching real-time data:", error);
+                        loadingState.textContent = "Error fetching community data.";
+                    });
+                } else {
+                    console.log("❌ No user authenticated");
+                    // No user, clear the list
+                    allRestaurants = [];
+                    renderRestaurants([]);
+                }
+            });
+
+            try {
+                // We still sign in to meet security rule requirements for writing data.
+                // In a public app, anonymous sign-in is sufficient.
+                await signInAnonymously(auth);
+            } catch (error) {
+                console.error("Authentication sign-in failed:", error);
+                loadingState.textContent = "Authentication failed.";
+            }
+        }
+
+        main();
+    </script>
+</body>
+</html>
