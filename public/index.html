@@ -6,6 +6,8 @@
     <title>Local Food Scene - OKC</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Google Maps JavaScript API - Replace YOUR_API_KEY with your actual API key -->
+    <script src="https://maps.googleapis.com/maps/api/js?key=YOUR_API_KEY&libraries=places" async defer></script>
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -129,8 +131,12 @@
                     </div>
                 </div>
                 <div class="mb-4">
-                    <label for="mapUrl" class="block text-sm font-medium text-gray-700 mb-1">Google Maps URL</label>
-                    <input type="url" id="mapUrl" name="mapUrl" placeholder="https://maps.app.goo.gl/..." class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+                    <label for="placeInput" class="block text-sm font-medium text-gray-700 mb-1">Restaurant Location</label>
+                    <input type="text" id="placeInput" name="placeInput" placeholder="Start typing restaurant name or address..." class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500">
+                    <div id="placeDetails" class="hidden mt-2 p-2 bg-gray-50 rounded text-sm">
+                        <div id="selectedPlaceName" class="font-semibold text-green-700"></div>
+                        <div id="selectedPlaceAddress" class="text-gray-600 text-xs"></div>
+                    </div>
                 </div>
                 <div class="mb-4">
                     <label class="block text-sm font-medium text-gray-700 mb-2">Your Rating</label>
@@ -200,6 +206,10 @@
         let app, auth, db;
         let restaurantToDeleteId = null;
         let allRestaurants = []; // Cache for all restaurants
+        
+        // Google Places variables
+        let autocomplete;
+        let selectedPlace = null;
 
         // DOM Elements
         const addRestaurantBtn = document.getElementById('addRestaurantBtn');
@@ -238,12 +248,17 @@
             content.classList.add('-translate-y-10');
         }
 
-        function openFormModal() { openModal(formModal, modalContent); }
+        function openFormModal() { 
+            openModal(formModal, modalContent);
+            // Initialize Google Places autocomplete when modal opens
+            setTimeout(initPlacesAutocomplete, 100);
+        }
         function closeFormModal() { 
             closeModal(formModal, modalContent);
             restaurantForm.reset();
             document.getElementById('restaurantId').value = '';
             document.querySelectorAll('.star-rating input').forEach(r => r.checked = false);
+            clearPlaceSelection();
         }
         
         function openDeleteModal(id) {
@@ -262,6 +277,56 @@
         }
         function closeAiModal() {
             closeModal(aiModal, aiModal.querySelector('.modal-content'));
+        }
+
+        // --- GOOGLE PLACES LOGIC ---
+        function initPlacesAutocomplete() {
+            const placeInput = document.getElementById('placeInput');
+            if (!placeInput || !window.google) {
+                console.log('Google Places API not loaded or input not found');
+                return;
+            }
+            
+            autocomplete = new google.maps.places.Autocomplete(placeInput, {
+                types: ['establishment'],
+                componentRestrictions: { country: 'US' },
+                fields: ['place_id', 'name', 'formatted_address', 'geometry']
+            });
+
+            autocomplete.addListener('place_changed', handlePlaceSelection);
+        }
+
+        function handlePlaceSelection() {
+            const place = autocomplete.getPlace();
+            if (!place.geometry) {
+                console.log('No geometry found for selected place');
+                selectedPlace = null;
+                document.getElementById('placeDetails').classList.add('hidden');
+                return;
+            }
+            
+            selectedPlace = {
+                placeId: place.place_id,
+                name: place.name,
+                address: place.formatted_address
+            };
+            
+            // Show selected place details
+            document.getElementById('selectedPlaceName').textContent = place.name;
+            document.getElementById('selectedPlaceAddress').textContent = place.formatted_address;
+            document.getElementById('placeDetails').classList.remove('hidden');
+            
+            // Auto-fill restaurant name if empty
+            const nameInput = document.getElementById('name');
+            if (!nameInput.value && place.name) {
+                nameInput.value = place.name;
+            }
+        }
+
+        function clearPlaceSelection() {
+            selectedPlace = null;
+            document.getElementById('placeInput').value = '';
+            document.getElementById('placeDetails').classList.add('hidden');
         }
 
         // --- DATA RENDERING ---
@@ -283,8 +348,14 @@
                 const card = document.createElement('div');
                 card.className = 'bg-white rounded-lg shadow-md overflow-hidden transform hover:-translate-y-1 transition-transform duration-300';
                 
-                const mapButtonHtml = restaurant.mapUrl 
-                    ? `<a href="${restaurant.mapUrl}" target="_blank" rel="noopener noreferrer" class="view-map-btn text-sm bg-blue-100 text-blue-800 font-semibold py-1 px-3 rounded-md hover:bg-blue-200">View on Map</a>` 
+                // Show Google Maps link if restaurant has location data
+                const mapButtonHtml = restaurant.location 
+                    ? `<a href="https://www.google.com/maps/place/?q=place_id:${restaurant.location.placeId}" target="_blank" rel="noopener noreferrer" class="view-map-btn text-sm bg-blue-100 text-blue-800 font-semibold py-1 px-3 rounded-md hover:bg-blue-200">📍 View on Maps</a>` 
+                    : (restaurant.mapUrl ? `<a href="${restaurant.mapUrl}" target="_blank" rel="noopener noreferrer" class="view-map-btn text-sm bg-blue-100 text-blue-800 font-semibold py-1 px-3 rounded-md hover:bg-blue-200">View on Map</a>` : '');
+                
+                // Show location address if available
+                const locationHtml = restaurant.location 
+                    ? `<p class="text-xs text-gray-500 mt-1">${restaurant.location.address}</p>`
                     : '';
 
                 card.innerHTML = `
@@ -294,6 +365,7 @@
                                 <h3 class="text-xl font-bold text-gray-900">${restaurant.name}</h3>
                                 <p class="text-sm text-indigo-600 font-semibold">${restaurant.cuisine}</p>
                                 <p class="text-sm text-gray-500">${restaurant.neighborhood}</p>
+                                ${locationHtml}
                             </div>
                             <div class="text-2xl font-bold text-amber-500 flex items-center">
                                 ${restaurant.rating}
@@ -435,7 +507,12 @@
                 neighborhood: document.getElementById('neighborhood').value,
                 rating: parseInt(ratingInput.value),
                 notes: document.getElementById('notes').value,
-                mapUrl: document.getElementById('mapUrl').value,
+                // Include Google Places data if selected
+                location: selectedPlace ? {
+                    placeId: selectedPlace.placeId,
+                    name: selectedPlace.name,
+                    address: selectedPlace.address
+                } : null
             };
 
             console.log("🏪 Restaurant data to save:", restaurantData);
